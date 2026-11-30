@@ -377,12 +377,41 @@ function update(dt){
  if(++traceStep>=TRACE_EVERY&&traceSamples.length<TRACE_MAX){traceStep=0;traceSamples.push({t:simTime,x:R.x,y:R.y,h:R.th-Math.PI/2,s:[0,1,2].map(k=>+LINE_SENSOR.detected(readLine(k),k)),r:sensorReadMask,a:Math.round(striker.angle),l:R.L,m:R.R});sensorReadMask=0;}
  if(R.x<-16||R.x>track.w+16||R.y<-16||R.y>track.h+16){mode='idle';running=0;R.L=R.R=0;setState('FUERA DE PISTA');ui.feedback.textContent='IROH salió del área de práctica. Pulsa Reiniciar.';$app('pause').disabled=true;}
 }
-function render(){
+/* ENGINE-UX-1 · Redibujo solo cuando cambia lo que se ve.
+   Invalidación explícita en un único lugar:
+    · sceneKey() enumera TODAS las entradas de renderScene3D(); si ninguna cambió, los píxeles serían los mismos y no se redibuja;
+    · invalidateScene() fuerza el siguiente cuadro cuando los píxeles pueden haberse perdido sin que cambie ninguna entrada
+      (pestaña restaurada, contexto del canvas recuperado).
+   Quien añada una entrada al renderer debe añadirla aquí (tests/render-invalidation.cjs). La simulación, el intérprete y la telemetría
+   NO dependen de esto: solo se omite el dibujo. */
+let drawnKey=null;
+const trackKeys=new WeakMap();let nextTrackKey=0;
+function invalidateScene(){drawnKey=null;}
+window.BITIRO_INVALIDATE_SCENE=invalidateScene;
+function sceneKey(robot){
+ const rect=worldCv.getBoundingClientRect(),trail=robot.trail,first=trail[0],lastPoint=trail[trail.length-1];
+ if(!trackKeys.has(sceneTrack))trackKeys.set(sceneTrack,++nextTrackKey);
+ return [
+  trackKeys.get(sceneTrack),rect.width,rect.height,worldCv.width,worldCv.height,devicePixelRatio,window.BITIRO_RENDER_QUALITY,
+  camera.azimuth,camera.elevation,camera.distance,camera.follow,
+  robot.x,robot.y,robot.heading,robot.strikerAngle,robot.headYaw,window.HEAD_SONAR?HEAD_SONAR.params.axisForward.value:'',
+  robot.lineActive.join(),
+  trail.length,first&&first.x,first&&first.y,lastPoint&&lastPoint.x,lastPoint&&lastPoint.y,
+  ...activeObstacles.map(o=>[o.id,o.x,o.y,o.width,o.height,o.visualHeightCm,o.poly?o.poly.join():''].join())
+ ].join('|');
+}
+// onlyIfChanged=true: solo el bucle de animación. draw() y las llamadas directas dibujan siempre.
+function render(onlyIfChanged){
  // A 3D scene rendered by a local software rasterizer, not WebGL/Three.js.
  const a=paused||mode==='idle'?1:Math.min(1,acc/FIXED_DT),p=previousPose||{...R,angle:striker.angle};
  const robot={x:p.x+(R.x-p.x)*a,y:p.y+(R.y-p.y)*a,heading:p.th+(R.th-p.th)*a-Math.PI/2,lineCenter:readLine(1),lineActive:window.BITIRO_MANUAL.calibration?[false,false,false]:[0,1,2].map(k=>LINE_SENSOR.detected(readLine(k),k)),   // en calibración el LED de detección no revela lecturas
   strikerAngle:p.angle+(striker.angle-p.angle)*a,headYaw:window.HEAD_SONAR?HEAD_SONAR.frame(R,MECH).yawRel:0,trail:$app('showTrail').checked?trail:[]};
+ const key=sceneKey(robot);
+ if(onlyIfChanged===true&&key===drawnKey)return;
  renderScene3D(worldCv,sceneTrack,robot,activeObstacles,camera);
+ // Con el canvas oculto o diminuto el renderer no dibuja: no se da por dibujado. La clave se recalcula porque el renderer puede
+ // haber cambiado el tamaño interno del canvas.
+ const rect=worldCv.getBoundingClientRect();drawnKey=rect.width<20||rect.height<20?null:sceneKey(robot);
 }
 function draw(){if(sceneTrack)render();}
 function updateTelemetry(){
@@ -400,9 +429,11 @@ function frame(now){
  const speed=Number($app('speed').value)||1,delta=Math.max(0,Math.min(.1,(now-last)/1000));last=now;
  if(!document.hidden&&!paused){acc=Math.min(.5,acc+delta*speed);while(acc>=FIXED_DT){update(FIXED_DT);acc-=FIXED_DT;}syncWaiting();}
  else acc=0;
- if((frameCounter++%4)===0)updateTelemetry();render();requestAnimationFrame(frame);
+ if((frameCounter++%4)===0)updateTelemetry();render(true);requestAnimationFrame(frame);
 }
-document.addEventListener('visibilitychange',()=>{last=performance.now();acc=0;});
+document.addEventListener('visibilitychange',()=>{last=performance.now();acc=0;invalidateScene();});
+window.addEventListener?.('pageshow',invalidateScene);
+worldCv.addEventListener?.('contextrestored',invalidateScene);
 function cameraUI(name){
  $app('viewLabel').textContent=({top:'VISTA SUPERIOR',perspective:'PERSPECTIVA LIBRE',follow:'SEGUIR IROH',robot:'DETALLE DEL ROBOT'})[name];
  document.querySelectorAll('.cam').forEach(b=>{const yes=b.dataset.view===name;b.classList.toggle('active',yes);b.setAttribute('aria-pressed',String(yes));});

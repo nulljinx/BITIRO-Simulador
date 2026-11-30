@@ -103,6 +103,42 @@ Reiniciar reconstruye `activeObstacles` desde la configuración guardada; mover 
 
 `renderer3d.js` es un renderer procedural sobre Canvas con proyección perspectiva. No usa Three.js ni un modelo CAD. Comparte geometría crítica de la garra con `strike-physics.js` para evitar divergencia visual/física.
 
+### Redibujo por invalidación (ENGINE-UX-1)
+
+El bucle de animación llama a `render(true)`, que omite el dibujo si ninguna entrada visual cambió. `draw()` y las llamadas directas a `render()` dibujan siempre.
+
+Tres responsabilidades separadas dentro de cada cuadro:
+
+| Parte | Qué hace | ¿Depende de la invalidación? |
+|---|---|---|
+| Simulación | `update()` avanza reloj, intérprete, motores, física y trazas con paso fijo | No |
+| Telemetría | `updateTelemetry()` actualiza el DOM cada 4 cuadros | No |
+| Renderizado | `render(true)` calcula la pose interpolada y la clave, y dibuja la escena si cambió | Sí, solo esta |
+
+- `sceneKey(robot)` devuelve una cadena con el valor actual de las entradas del renderer. Si es igual a la del último dibujo, los píxeles serían los mismos. La pose interpolada y la clave se calculan en todos los cuadros: lo que se ahorra es `renderScene3D()`, no ese cálculo.
+- `invalidateScene()` descarta la clave guardada para que el siguiente cuadro dibuje. Se usa cuando los píxeles pueden perderse sin que cambie ninguna entrada: `visibilitychange`, `pageshow` y `contextrestored`.
+
+Regla de mantenimiento para `sceneKey()` (en `simulator.js`):
+
+1. Todo lo que `renderer3d.js` lea y pueda cambiar durante la sesión debe estar en la clave: propiedades del robot, de la cámara o de un obstáculo, dimensiones del canvas, variables globales y parámetros de calibración.
+2. Una constante solo puede quedar fuera si está congelada o no cambia nunca.
+3. La pista se identifica por objeto: para cambiar su geometría hay que crear un objeto nuevo, no mutarlo.
+4. Si los píxeles pueden perderse sin que cambie ninguna entrada (pestaña o contexto gráfico restaurados), se llama a `invalidateScene()`.
+5. `tests/render-invalidation.cjs` enumera lo que lee el renderer. Si esa prueba falla, primero se revisa `sceneKey()`, después se actualiza la lista y se añade el caso nuevo allí y en `tests/render-ui.mjs` (comparación píxel a píxel con un redibujo forzado).
+
+El rastro se identifica por su longitud y sus dos extremos. Es válido porque solo crece por el final y recorta por el principio, o se vacía; si algún cambio llega a modificar puntos intermedios, la clave debe ampliarse.
+
+Límite de la guarda: es textual y no detecta una entrada leída por desestructuración, por alias o desde otro módulo. Tampoco detecta una mutación en sitio de un objeto identificado por referencia (la pista) ni una entrada que `sceneKey()` lea mal. Esos casos requieren revisión manual.
+
+Procedimiento para comprobar imágenes obsoletas:
+
+1. `CHROME_BIN=<chrome> node tests/render-ui.mjs` (o `node scripts/run-suites.mjs --browser`).
+2. Para una entrada nueva, cambiarla sin llamar a `draw()`, esperar a que el bucle la vea y comparar, en una misma tarea, `canvas.toDataURL()` antes y después de `draw()`. Deben ser idénticos.
+3. Comprobar además que el cambio produjo al menos un redibujo y que después hay cero.
+4. Como control negativo, quitar la entrada de `sceneKey()` en una copia desechable: las pruebas deben fallar.
+
+Alcance de lo probado: `pageshow` se comprueba con una restauración real desde bfcache y con un evento sintético; `contextrestored`, **solo con un evento sintético** (no se provocó una pérdida real del contexto gráfico). Las pruebas usan Chrome headless; no sustituyen una comprobación en los equipos del aula.
+
 ## Storage
 
 Claves principales:
