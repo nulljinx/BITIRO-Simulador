@@ -319,7 +319,8 @@ const FN={
  girarIzquierda:[[1],a=>mov(-a[0],a[0])],
  detenerse:[[0],()=>mov(0,0)],
  pausa:[[1],NOP],
- finPrograma:[[0],()=>{mov(0,0);halt=1}],
+ // finPrograma() no es una orden de movimiento: pone las órdenes en 0 sin pasar por mov() (que avisa si falta inicializarMovimiento()).
+ finPrograma:[[0],()=>{R.L=R.R=0;halt=1}],
  botonInicio:[[0],NOP],
  leerSensorLineaIzquierdo:[[0],()=>sens(0)],
  leerSensorLineaCentral:[[0],()=>sens(1)],
