@@ -1,8 +1,8 @@
 'use strict';
-/* ENGINE-UX-1 · Mensajes del intérprete: línea de los errores de ejecución y finPrograma(). */
+/* ENGINE-UX-1 · Mensajes del intérprete: línea de los errores de ejecución, finPrograma() y sintaxis no disponible. */
 const test=require('node:test'),assert=require('node:assert/strict');
 const {load}=require('./sim1/harness.cjs');
-const plain=h=>h.el('msg').innerHTML.replace(/<[^>]+>/g,'');
+const plain=h=>h.el('msg').innerHTML.replace(/<[^>]+>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
 function run(code,ticks=600){const h=load();h.program(code);h.tick(ticks);return h;}
 const L=(...l)=>l.join('\n');
 function errorAt(code,line,re){
@@ -144,4 +144,89 @@ test('retroceder() y los giros sin inicializar SIGUEN avisando',()=>{
 });
 test('avanzar() y detenerse() sin inicializar SIGUEN avisando',()=>{
  for(const c of ['avanzar(30);','detenerse();'])assert.match(plain(run(L('void setup(){ '+c+' }',END))),warnRe,c);
+});
+
+/* Sintaxis no disponible */
+const NI=/todavía no está disponible en este simulador/,RE=/En el simulador no se usa/;
+const S=body=>'void setup(){ '+body+' } void loop(){}';
+const rejected=[
+ ['const global','const int U=1; '+S(''),NI,/«const»/],['const local',S('const int U=1;'),NI,/«const»/],
+ ['double global','double k=1.5; '+S(''),NI,/«float»/],['double local',S('double k=1.5;'),NI,/«float»/],
+ ['unsigned','unsigned long t=0; '+S(''),NI,/«unsigned»/],['String',S('String s="a";'),NI,/«String»/],['char',S('char c=1;'),NI,/«char»/],
+ ['break',S('while(1){ break; }'),NI,/«break»/],['continue',S('while(1){ continue; }'),NI,/«continue»/],['do',S('do { } while(1);'),NI,/«do/],
+ ['switch con case',S('int x=1; switch(x){ case 1: x=2; }'),NI,/«switch»/],['switch vacío',S('int x=1; switch(x){}'),NI,/«switch»/],
+ ['*=',S('int x=2; x*=3;'),NI,/x = x \* \(valor\)/],['/=',S('int x=2; x/=3;'),NI,/«\/=»/],['%=',S('int x=2; x%=3;'),NI,/«%=»/],
+ ['arreglo','int v[3]; '+S(''),NI,/arreglos/],['ternario',S('int x=1?2:3;'),NI,/condición \?/],
+ ['millis',S('long t=millis();'),NI,/«millis\(\)».*No hay una función para leer el tiempo/],['#define usado','#define U 500\n'+S('int x=U;'),NI,/int U = /],
+ ['#define como función','#define F(a) a\n'+S('F(1);'),NI,/«F» como una función propia/],
+ ['#define alias llamado','#define andar avanzar\n'+S('andar(30);'),NI,/escribe directamente/],
+ ['delay',S('delay(100);'),RE,/pausa/],['Serial',S('Serial.begin(9600);'),RE,/escribirPantalla/],['digitalWrite',S('digitalWrite(1,1);'),RE,/pines/],
+ ['objeto',S('servo.write(1);'),NI,/sin punto/],
+];
+test('sintaxis no disponible: mensaje específico, con línea exacta y sin ejecutar nada',()=>{
+ for(const [name,code,kind,hint] of rejected){
+  // Dos líneas en blanco por delante: el error queda en la 3, o en la 4 si hay un «#define» antes.
+  const h=run('\n\n'+code,3),m=plain(h),line=code.startsWith('#define')?4:3;
+  assert.match(m,new RegExp('Error \\(línea '+line+'\\):'),name+': '+m);assert.match(m,kind,name+': '+m);assert.match(m,hint,name+': '+m);assert.equal(h.js('running'),0,name);
+ }
+});
+test('los errores de escritura conservan su mensaje',()=>{
+ for(const [code,re] of [[S('int x=1'),/Falta «;»/],[S('x=1;'),/no está declarada/],[S('avanzzar(1);'),/¿Quisiste escribir «avanzar\(\)»\?/],
+  [S('if(1&1){}'),/«&&»/],[S('int x=1 @ 2;'),/Símbolo no válido «@»/],[S('for(;;){}'),/«for» no está disponible/]]){
+  const m=plain(run(code,3));assert.match(m,re,code);if(!/for/.test(code))assert.doesNotMatch(m,NI,code);
+ }
+});
+test('un símbolo mal tecleado o un «#define» comentado no se anuncian como función no disponible',()=>{
+ for(const [code,re] of [[S('avanzar(30):'),/Símbolo no válido «:»/],[S('int x=1; switch(x):'),/Símbolo no válido «:»/],
+  [S('avanzar[30];'),/Símbolo no válido «\[»/],[S('if[1]{}'),/Símbolo no válido «\[»/],[S('detenerse();]'),/Símbolo no válido «\]»/],
+  [S('detenerse.();'),/Símbolo no válido «\.»/],[S('float k=.5;'),/Símbolo no válido «\.»/],[S('"Serial".x;'),/Símbolo no válido «\.»/],
+  ['/*\n#define U 5\n*/\n'+S('int x=U;'),/«U» no está declarada/],['void switch(int a){} '+S('switch(1)'),/Falta «;»/]]){
+  const m=plain(run(code,3));assert.match(m,re,code+' → '+m);assert.doesNotMatch(m,NI,code);
+ }
+});
+test('el aviso de «switch» y las expresiones multilínea conservan la línea',()=>{
+ errorAt(L('void setup(){','int x=1;','switch(x','){','}','} void loop(){}'),4,/«switch»/);
+ errorAt(L('void setup(){','int t=1 +','millis();','} void loop(){}'),3,/«millis\(\)»/);
+ errorAt(L('void setup(){','int x=2;','x*=','3;','} void loop(){}'),3,/«\*=»/);
+});
+test('las alternativas que sugieren los mensajes las admite el intérprete',()=>{
+ for(const code of [S('int limite=500; float k=0.5; long n=0;'),S('pausa(100);'),S('escribirPantalla(0,0,5);'),S('int x=2; x = x * (1+2); x = x / (2); x = x % (3);'),S('int x=0; x=x+1; while(x<3){ x=x+1; }'),
+  S('int i=0; while(i<3){ if(i==1){ i=i+2; } else if(i==2){ i=i+1; } else { i++; } }'),'int F(int a){ return a; } '+S('int x=F(1);')]){
+  const m=plain(run(code,20));assert.doesNotMatch(m,/Error/,code+' → '+m);
+ }
+});
+test('delay(): explica que pausa() no devuelve valor, en cualquier posición y con la línea exacta',()=>{
+ const re=/En el simulador no se usa «delay\(\)».*«pausa\(milisegundos\);» como una instrucción independiente\. «pausa\(\)» no devuelve ningún valor/;
+ for(const [code,line] of [[L('void setup(){','delay(1000);','} void loop(){}'),2],
+  [L('void setup(){','','int x = delay(1000);','} void loop(){}'),3],
+  [L('void setup(){','avanzar(','delay(1000));','} void loop(){}'),3],
+  [L('void esperar(){','delay(1000);','}','void setup(){ esperar(); } void loop(){}'),2]])errorAt(code,line,re);
+ // La alternativa vale como instrucción y se rechaza como valor, como dice el mensaje.
+ assert.doesNotMatch(plain(run('void esperar(){ pausa(1000); } '+S('esperar();'),5)),/Error/);
+ assert.match(plain(run(S('int x=pausa(1000);'),3)),/void/);
+});
+test('precisión: los mensajes no prometen equivalencias',()=>{
+ for(const [code,res] of [[S('const int U=1;'),[/no es una constante: su valor se puede cambiar/]],
+  [S('double k=1.5;'),[/«float», que no garantiza la misma precisión/]],
+  [S('unsigned int u=0;'),[/no se comportan necesariamente como un tipo sin signo/]],
+  [S('Serial.println(1);'),[/no hay comunicación serial/,/no reemplaza a «Serial»/]],
+  [S('do { } while(1);'),[/al menos una vez/,/una vez antes y otra vez dentro/]],
+  [S('long t=millis();'),[/como una instrucción independiente/]]]){
+  const m=plain(run(code,3));for(const re of res)assert.match(m,re,code+' → '+m);
+ }
+});
+test('ningún mensaje afirma que no es un error de escritura; los heurísticos invitan a revisarlo',()=>{
+ for(const [name,code] of rejected)assert.doesNotMatch(plain(run(code,3)),/no es un error de escritura/,name);
+ for(const body of ['int v[3];','int x=1?2:3;','servo.write(1);','int x=2; x*=3;','int x=2; x * = 3;'])
+  assert.match(plain(run(S(body),3)),/revisa cómo está escrita la línea/,body);
+});
+test('sigue siendo válido lo que ya lo era',()=>{
+ for(const code of ['#include <KnightRoboticsLibs_Iroh.h>\n'+S(''),'#define SIN_USO 5\n'+S(''),'#define U 500\nint U=3; '+S('int x=U;'),
+  S('int double=1; double=double+1; int switch=2; switch+=1; int break=0; break++; int do=1; do=2; int const=1; const=2;'),
+  'void delay(int a){} int millis(){ return 1; } '+S('delay(1); int x=millis();'),'void switch(int a){} '+S('switch(1);')]){
+  const m=plain(run(code,5));assert.doesNotMatch(m,/Error/,code+' → '+m);
+ }
+});
+test('todos los programas incluidos en el editor siguen compilando',()=>{
+ const h=load();const n=h.js('EJ.length');for(let i=0;i<n;i++){h.program(h.js('EJ['+i+']'));assert.doesNotMatch(plain(h),/Error/,'EJ['+i+']');}
 });
