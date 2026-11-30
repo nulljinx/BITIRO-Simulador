@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node scripts/run-suites.mjs            — las 22 suites Node oficiales (lista explícita, sin dependencias).
+// node scripts/run-suites.mjs            — las 23 suites Node oficiales (lista explícita, sin dependencias).
 // node scripts/run-suites.mjs --browser  — las 6 pruebas de navegador; exige CHROME_BIN y trata un SKIP como fallo.
 // Falla ante cualquier código de salida distinto de 0, señal, tiempo agotado, SKIP/OMITIDA, archivo de pruebas sin clasificar
 // o cambio del árbol de trabajo (git status / git diff) causado por la ejecución.
@@ -25,6 +25,7 @@ const NODE_SUITES = [
   ['tests/pilot5.cjs'],
   ['tests/regression.cjs'],
   ['tests/runtime-functions.cjs'],
+  ['tests/runtime-messages.cjs'],
   ['tests/runtime-servo.cjs'],
   ['tests/runtime-start.cjs'],
   ['tests/scenario-props.cjs'],

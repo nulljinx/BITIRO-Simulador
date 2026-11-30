@@ -180,7 +180,7 @@ function parse(T){
   function expr(l=0){
     if(l>=BIN.length)return un();
     let a=expr(l+1);
-    while(T[p]&&T[p].t==='p'&&BIN[l].includes(T[p].v)){const o=T[p++].v;a={k:'b',o,a,b:expr(l+1)}}
+    while(T[p]&&T[p].t==='p'&&BIN[l].includes(T[p].v)){const o=T[p++];a={k:'b',o:o.v,a,b:expr(l+1),ln:o.ln}}
     return a;
   }
   function un(){
@@ -364,14 +364,14 @@ function expressionType(e){
 function* callUser(u,args,ln){
  if(callDepth>=MAX_CALL_DEPTH)throw{m:'Demasiadas llamadas anidadas; revisa si una función se está llamando a sí misma sin terminar.',ln};
  const saved=scopes,frame=Object.create(null),types=Object.create(null);
- u.params.forEach((q,i)=>{types[q.n]=q.type;frame[q.n]=coerce(args[i],q.type,q.ln);});
+ u.params.forEach((q,i)=>{types[q.n]=q.type;frame[q.n]=coerce(args[i],q.type,ln);});
  variableTypes.set(frame,types);
  callDepth++;scopes=[saved[0],frame];
  try{
   const r=yield* run(u.body);
   if(halt||u.ret==='void')return 0;                       // finPrograma(): el valor ya no importa; nada posterior se ejecuta
   if(!r)throw{m:'La función «'+u.name+'()» terminó sin devolver un valor.',ln};
-  return coerce(r.v,u.ret,ln);
+  return coerce(r.v,u.ret,r.ln);
  }finally{scopes=saved;callDepth--;}                       // siempre: return, finPrograma() o error
 }
 function* ev(e){
@@ -388,7 +388,8 @@ function* ev(e){
       if(e.n==='pausa'){const ms=args[0];if(!Number.isFinite(ms)||ms<0)throw{m:'pausa() necesita milisegundos finitos y no negativos',ln:e.ln};yield ms;return 0}
       // botonInicio(): barrera cooperativa de NIVEL (como la librería real: espera hasta leerBoton()==1). No consume ni libera el Pulsador.
       if(e.n==='botonInicio'){if(window.noteInteraction&&!btn)window.noteInteraction('gate-wait',0);while(!btn){waitingButton=1;yield 0;}waitingButton=0;if(window.noteInteraction)window.noteInteraction('gate-pass',0);return 0}
-      return FN[e.n][1](args)||0;
+      // Las funciones del robot lanzan sin línea (ln:0): se les asigna la de la llamada.
+      try{return FN[e.n][1](args)||0;}catch(x){if(x&&x.m&&!x.ln)x.ln=e.ln;throw x;}
     }
     case'b':{
       const a=yield* ev(e.a);
@@ -396,8 +397,8 @@ function* ev(e){
       if(e.o==='||')return +Boolean(a||(yield* ev(e.b)));
       const b=yield* ev(e.b);
       switch(e.o){
-        case'+':return a+b;case'-':return a-b;case'*':return a*b;case'%':if(!b)throw{m:'No se puede calcular el resto con divisor cero',ln:0};return a%b;
-        case'/':if(!b)throw{m:'No se puede dividir por cero',ln:0};return expressionType(e)==='float'?a/b:Math.trunc(a/b);
+        case'+':return a+b;case'-':return a-b;case'*':return a*b;case'%':if(!b)throw{m:'No se puede calcular el resto con divisor cero',ln:e.ln};return a%b;
+        case'/':if(!b)throw{m:'No se puede dividir por cero',ln:e.ln};return expressionType(e)==='float'?a/b:Math.trunc(a/b);
         case'==':return +(a==b);case'!=':return +(a!=b);
         case'<':return +(a<b);case'>':return +(a>b);case'<=':return +(a<=b);default:return +(a>=b);
       }
@@ -413,7 +414,7 @@ function* run(list){
       case'dec':for(const d of s.ds)yield* declare(scopes[scopes.length-1],d);break;
       case'as':{const sc=find(s.n,s.ln),v=yield* ev(s.e);sc[s.n]=coerce(s.op==='='?v:s.op==='+'?sc[s.n]+v:sc[s.n]-v,variableTypes.get(sc)?.[s.n],s.ln);break}
       case'ex':yield* ev(s.e);break;
-      case'ret':{const v=s.e?yield* ev(s.e):undefined;if(halt)return;return{v}}
+      case'ret':{const v=s.e?yield* ev(s.e):undefined;if(halt)return;return{v,ln:s.ln}}
       case'if':{const r=(yield* ev(s.c))?yield* run(s.b):s.e?yield* run(s.e):undefined;if(r)return r;break}
       case'while':while(!halt&&(yield* ev(s.c))){const r=yield* run(s.b);if(r)return r;if(!halt)yield 8}break;
       case'blk':{const r=yield* run(s.b);if(r)return r;break}
