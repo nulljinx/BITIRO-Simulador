@@ -2,12 +2,14 @@
 
 > **Estado (2026-11-16):** la migración a `main` **se ejecutó**. Cloudflare Pages publica desde `main` y, al cerrar la migración, el deployment registrado como activo fue `449a5877-ad96-4598-a493-22cfd205eb57` (commit `3c80a33`); ese registro es histórico y **no** se asume vigente (ver «Rollback de SIM-IROH-UI-1»). Cada cambio posterior que toque Cloudflare, DNS, WAF o Access requiere autorización explícita. El registro del cierre está en [`release-sim-nofirvi-1.md`](release-sim-nofirvi-1.md).
 
+> **Referencias vigentes del repositorio:** candidato **SIM-IROH-ENGINE-UX-1** (local, **no integrado ni publicado**), manifiesto `scripts/pages-manifest.json` con el pin de `ci.yml`; base SIM-IROH-WELCOME-2, integrada en `main` con el PR #10 (merge `55f900c`), manifiesto archivado en [`releases/sim-iroh-welcome-2.pages-manifest.json`](releases/sim-iroh-welcome-2.pages-manifest.json). Procedimiento: [«Despliegue de SIM-IROH-ENGINE-UX-1»](#despliegue-de-sim-iroh-engine-ux-1). Los apartados de releases anteriores son históricos y conservan el estado que tenían al escribirse.
+
 ## Modelo
 
 | Capa | Qué es |
 |---|---|
 | Fuente | rama `main` |
-| Artefacto | `dist/` producido por `node scripts/build-pages.mjs`; el número de archivos lo fija `scripts/pages-manifest.json` (35 en SIM-NOFIRVI-1; 43 desde SIM-IROH-UI-1, también en el candidato SIM-IROH-WELCOME-2) |
+| Artefacto | `dist/` producido por `node scripts/build-pages.mjs`; el número de archivos lo fija `scripts/pages-manifest.json` (35 en SIM-NOFIRVI-1; 43 desde SIM-IROH-UI-1, también en el candidato SIM-IROH-ENGINE-UX-1) |
 | Deployment | Cloudflare Pages sirviendo exactamente ese `dist/` |
 | Identidad del deployment | los SHA-256 de `scripts/pages-manifest.json`, no un nombre de rama |
 
@@ -207,3 +209,37 @@ El artefacto sigue teniendo 43 archivos; respecto de SIM-IROH-WELCOME-1 cambian 
 5. El código guardado se conserva; sin errores de consola ni violaciones de CSP.
 
 **Rollback:** el procedimiento general de «Rollback». Criterios: un hash distinto, el comportamiento de `404.html` o `_headers` alterado, que no se pueda entrar al simulador, que la bienvenida se cierre sin activar el botón en un navegador soportado, errores de consola o de CSP, o código guardado que no se conserva. No hay migración de datos: se mantiene la clave `bitiro:standalone:welcome:session:v1`.
+
+### Despliegue de SIM-IROH-ENGINE-UX-1
+
+> **Estado:** procedimiento preparado; **la release no está integrada ni desplegada** y nada de lo siguiente se ha ejecutado. Registro: [`release-sim-iroh-engine-ux-1.md`](release-sim-iroh-engine-ux-1.md).
+
+El artefacto sigue teniendo 43 archivos; respecto de SIM-IROH-WELCOME-2 cambian `iroh-runtime.js` y `simulator.js`.
+
+**Fusionar en `main` desencadena automáticamente el deployment de producción** (`Enable automatic production branch deployments`: Enabled, según la configuración registrada arriba). Autorizar el merge es autorizar la publicación.
+
+**Antes del merge (obligatorio):**
+1. `pages-build` y `node-tests` en verde en el Pull Request, y `browser-tests` revisado en el registro: 7 suites ejecutadas, sin SKIP.
+2. **Inmediatamente antes del merge**, en Cloudflare Pages → Deployments, anotar el deployment de producción **activo** (ID, rama, commit, fecha y estado) y confirmar que está disponible para rollback (`Rollback to this deployment`). Ese identificador real es el destino del rollback; este documento no registra ni asume ninguno. Si no se puede confirmar, no fusionar.
+3. Comprobar por HTTPS qué sirve producción contra el manifiesto que corresponda al commit de ese deployment (si es `55f900c`: [`releases/sim-iroh-welcome-2.pages-manifest.json`](releases/sim-iroh-welcome-2.pages-manifest.json)). Si no coincide, no fusionar.
+
+**Después de publicar (obligatorio):**
+1. Esperar a que el deployment del merge termine con éxito y anotar su ID y commit.
+2. Verificar los **43 archivos** por HTTPS contra `scripts/pages-manifest.json` con «Comprobación por HTTPS»: 41 por SHA-256 y 2 (`404.html` y `_headers`) por comportamiento. El resultado esperado es `41/41 archivos coinciden; 404.html y _headers verificados por comportamiento`.
+3. Pruebas funcionales en el navegador:
+   - entrar desde la bienvenida;
+   - ejecutar un programa con movimiento y otro que termine con `finPrograma()` (sin aviso de movimiento);
+   - provocar un error con `delay()` y una división por cero (mensaje específico y número de línea);
+   - cámara, zoom y cambio de pista con el robot detenido (la escena se actualiza);
+   - volver desde otra pestaña (la escena no queda en blanco);
+   - el código guardado se conserva; sin errores de consola ni violaciones de CSP.
+4. Registrar fecha, commit, ID del deployment y resultados en un registro nuevo, sin editar los anteriores.
+
+**Criterios de rollback** (cualquiera): un hash distinto; `404.html` o `_headers` alterados; una escena que no se actualiza o queda en blanco; un programa antes válido que deja de ejecutarse; errores de consola o de CSP; código guardado que no se conserva.
+
+**Rollback:**
+1. `Rollback to this deployment` sobre el deployment anotado antes del merge (no reconstruye; es inmediato).
+2. Verificar por HTTPS contra el manifiesto del commit de ese deployment.
+3. El rollback no cambia la rama de producción: revertir el merge mediante Pull Request (`git revert -m 1 <merge>`) o pausar los despliegues automáticos (cambio de Cloudflare que requiere autorización explícita).
+
+No hay migración de datos del navegador en ninguna dirección: las claves de código, escenario, calibración y bienvenida no cambian.

@@ -1,14 +1,14 @@
 {
  "schema": 1,
- "candidate": "SIM-IROH-WELCOME-2",
- "approvedCommit": "403e243c8374e5effce0636adfae752644c3a007",
- "approvedTree": "7a9b7033660e227e6b44879fbb31ad2a24c2dcd4",
- "baseRelease": "SIM-IROH-WELCOME-1",
- "baseCommit": "b0b6145b8a8578897209a411985d25dfc786be09",
- "baseApprovedCommit": "6b86a96eff17a513dd0d7bda55313dc882dd890f",
- "baseApprovedTree": "3e58a54acf7da83ec21d6cd6216d9b0c6712e43e",
- "baseManifestSha256": "81ea7df53abbdfa54cdbb6ea464bb82e0662b6bcc2db07258f996a8c0c2e8ebd",
- "note": "Allowlist explícita del artefacto público de Cloudflare Pages: 43 archivos = 40 idénticos a SIM-IROH-WELCOME-1 + 3 modificados (index.html, iroh-brand.css, iroh-brand.js) que simplifican la entrada: la bienvenida solo se cierra con «Entrar al simulador» (sin botón de cierre, sin cierre por Escape y sin la línea informativa inferior); se mantienen la clave de sesión por pestaña y la reapertura desde «Acerca de»; no se añade ni se retira ninguna ruta pública. Los assets de la mascota (assets/iroh-mascot-*.webp, con la inscripción de Fundación Mustakis) y sus derivados (isotipo y favicons) usan una identidad institucional cuya autorización declara el responsable del proyecto; este repositorio no incluye el documento ni verifica su alcance, y no implica alianza, patrocinio ni aprobación oficial adicional. La ilustración fue generada con ChatGPT según la procedencia C2PA del original. No se publican bajo licencia abierta. Publicar requiere confirmar que el permiso cubre el sitio web, el repositorio público y los derivados. Ver docs/identidad-iroh-simulator.md y docs/release-sim-iroh-welcome-2.md. El manifiesto de SIM-IROH-WELCOME-1 está archivado en docs/releases/sim-iroh-welcome-1.pages-manifest.json. No incluye docs/, tests/ ni examples/.",
+ "candidate": "SIM-IROH-ENGINE-UX-1",
+ "approvedCommit": "d258ad64a6746ffacd13be92c3ec1d25e518eff8",
+ "approvedTree": "79bf3a37a62e08a14f5da2972dd2c75f1ed9578d",
+ "baseRelease": "SIM-IROH-WELCOME-2",
+ "baseCommit": "55f900c0b0dc41612826399dbc5031ef39fd90b5",
+ "baseApprovedCommit": "403e243c8374e5effce0636adfae752644c3a007",
+ "baseApprovedTree": "7a9b7033660e227e6b44879fbb31ad2a24c2dcd4",
+ "baseManifestSha256": "c8ed94a54a2b926672dee7afde025258f4e335ec999e242d924086aa9e56dda3",
+ "note": "Allowlist explícita del artefacto público de Cloudflare Pages: 43 archivos = 41 idénticos a SIM-IROH-WELCOME-2 + 2 modificados (iroh-runtime.js, simulator.js): número de línea en errores de ejecución, sin el aviso indebido de movimiento en finPrograma(), mensajes específicos para sintaxis de Arduino no admitida y redibujo de la escena solo cuando cambian sus entradas; no se añade ni se retira ninguna ruta pública. Los assets de la mascota (assets/iroh-mascot-*.webp, con la inscripción de Fundación Mustakis) y sus derivados (isotipo y favicons) usan una identidad institucional cuya autorización declara el responsable del proyecto; este repositorio no incluye el documento ni verifica su alcance, y no implica alianza, patrocinio ni aprobación oficial adicional. La ilustración fue generada con ChatGPT según la procedencia C2PA del original. No se publican bajo licencia abierta. Publicar requiere confirmar que el permiso cubre el sitio web, el repositorio público y los derivados. Ver docs/identidad-iroh-simulator.md y docs/release-sim-iroh-engine-ux-1.md. El manifiesto de SIM-IROH-WELCOME-2 está archivado en docs/releases/sim-iroh-welcome-2.pages-manifest.json. No incluye docs/, tests/ ni examples/.",
  "files": {
   "404.html": {
    "source": "pages/404.html",
@@ -162,8 +162,8 @@
   },
   "iroh-runtime.js": {
    "source": "iroh-runtime.js",
-   "sha256": "03a61341cc6f75e0b520d40b96b5b8e3390cc128a81137a76dc5082879719da3",
-   "bytes": 24504
+   "sha256": "36c508c392357d12eb8defb700001d15760401e0f5dcc7bb8b49bb018e8e6723",
+   "bytes": 29647
   },
   "line-geometry.js": {
    "source": "line-geometry.js",
@@ -187,8 +187,8 @@
   },
   "simulator.js": {
    "source": "simulator.js",
-   "sha256": "f0a68a59b47e8a3836445aced66754183df420dbd8202b4b390153638a1d28af",
-   "bytes": 43655
+   "sha256": "19a165518c2349227ab4d9c4d16c227d5cf212d3945f4aae37c2b6bf4ac35a4e",
+   "bytes": 45831
   },
   "starters.js": {
    "source": "starters.js",
