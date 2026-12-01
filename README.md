@@ -15,10 +15,19 @@ Con la integración **SIM-NOFIRVI-1** (Pull Request #6, fusionado en `main` el 2
 | Concepto | Qué es | Referencia |
 |---|---|---|
 | **Código fuente oficial** | La rama `main`: runtime de 32 archivos, pruebas, documentación y `scripts/build-pages.mjs` | [`docs/current-baseline.md`](docs/current-baseline.md) |
-| **Build estático público** | `dist/`, generado con `node scripts/build-pages.mjs`: exactamente 43 archivos verificados por SHA-256. El manifiesto del repositorio describe el **candidato SIM-IROH-WELCOME-2, aún no publicado** (35 archivos en SIM-NOFIRVI-1) | [`scripts/pages-manifest.json`](scripts/pages-manifest.json), [`docs/release-sim-iroh-welcome-2.md`](docs/release-sim-iroh-welcome-2.md) |
+| **Build estático público** | `dist/`, generado con `node scripts/build-pages.mjs`: exactamente 43 archivos verificados por SHA-256. El manifiesto del repositorio describe el **candidato SIM-IROH-ENGINE-UX-1** (35 archivos en SIM-NOFIRVI-1) | [`scripts/pages-manifest.json`](scripts/pages-manifest.json), [`docs/release-sim-iroh-engine-ux-1.md`](docs/release-sim-iroh-engine-ux-1.md) |
 | **Deployment real** | Lo que sirve Cloudflare Pages en `simulador.nulljinx.com`; se verifica por hashes, no por una rama. Rama de producción: `main` (build `node scripts/build-pages.mjs`, salida `dist`) | [`docs/deployment-and-rollback.md`](docs/deployment-and-rollback.md) |
 | **Experimentos** | Geometría IROH medida (rueda 10 cm, sonar 7,40 cm) y modelo visual IROH 3D: **no activos en producción** | rama `experiment/measured-geometry-iroh3d` ([`docs/experiment-measured-geometry-iroh3d.md`](docs/experiment-measured-geometry-iroh3d.md)) |
 | **Historial de versiones** | Etiquetas `v0.x`, releases `release/*` y registros `docs/release-*.md`; no se reescriben | [`docs/versioning-and-releases.md`](docs/versioning-and-releases.md) |
+
+**Estado de las releases recientes.** Candidato, integración y producción son cosas distintas:
+
+| Release | Candidato local | Integrada en `main` | Producción |
+|---|---|---|---|
+| SIM-IROH-ENGINE-UX-1 (mensajes del intérprete y redibujo por invalidación) | sí | **no** | **no publicada** |
+| SIM-IROH-WELCOME-2 (entrada explícita desde la bienvenida) | — | sí, PR #10 (merge `55f900c`) | este repositorio no registra ni comprueba su despliegue |
+
+Las dos filas describen el estado al preparar SIM-IROH-ENGINE-UX-1. Lo que sirve producción se determina en Cloudflare Pages y por HTTPS, no leyendo este archivo.
 
 > Estado general: **Release Candidate / beta avanzada**, no una versión v1.0 estable.
 >
@@ -303,7 +312,7 @@ node tests/head-ui.mjs            # navegador real (Chrome por CDP)
 node scripts/build-pages.mjs      # build público y verificación de los 43 hashes
 ```
 
-Las pruebas de navegador ejecutadas una a una se omiten con código 0 si no hay Chrome; `node scripts/run-suites.mjs --browser`, en cambio, exige `CHROME_BIN` y trata cualquier SKIP como fallo. Para ejecutar todas las suites oficiales (22 Node y 6 de navegador) y entender el CI: [`docs/ci-and-validation.md`](docs/ci-and-validation.md).
+Las pruebas de navegador ejecutadas una a una se omiten con código 0 si no hay Chrome; `node scripts/run-suites.mjs --browser`, en cambio, exige `CHROME_BIN` y trata cualquier SKIP como fallo. Para ejecutar todas las suites oficiales (25 Node y 7 de navegador) y entender el CI: [`docs/ci-and-validation.md`](docs/ci-and-validation.md).
 
 Modo calibración y modelo de sensor simulado: [`docs/calibration-mode.md`](docs/calibration-mode.md).
 
@@ -324,8 +333,9 @@ Modo calibración y modelo de sensor simulado: [`docs/calibration-mode.md`](docs
 - [Versionado y releases](docs/versioning-and-releases.md)
 - [Release SIM-UI-RELEASE-4 (histórica)](docs/release-sim-ui-release-4.md)
 - Release SIM-NOFIRVI-1 (producción oficial desde `main`; migración de Pages completada el 2026-11-16): [`release-sim-nofirvi-1.md`](docs/release-sim-nofirvi-1.md); procedimiento en [`deployment-and-rollback.md`](docs/deployment-and-rollback.md)
-- Release SIM-IROH-WELCOME-2 (**candidata, no publicada**; entrada explícita desde la bienvenida): [`release-sim-iroh-welcome-2.md`](docs/release-sim-iroh-welcome-2.md)
-- Release SIM-IROH-WELCOME-1 (integrada en `main` con el PR #9; según el responsable del proyecto, es la versión publicada actualmente; este repositorio no lo comprueba): [`release-sim-iroh-welcome-1.md`](docs/release-sim-iroh-welcome-1.md)
+- Release SIM-IROH-ENGINE-UX-1 (**candidato local, no integrado ni publicado**; mensajes del intérprete y redibujo por invalidación): [`release-sim-iroh-engine-ux-1.md`](docs/release-sim-iroh-engine-ux-1.md)
+- Release SIM-IROH-WELCOME-2 (integrada en `main` con el PR #10; entrada explícita desde la bienvenida; su registro conserva el estado de «candidata» que tenía al prepararla): [`release-sim-iroh-welcome-2.md`](docs/release-sim-iroh-welcome-2.md)
+- Release SIM-IROH-WELCOME-1 (histórica; integrada en `main` con el PR #9): [`release-sim-iroh-welcome-1.md`](docs/release-sim-iroh-welcome-1.md)
 - Release SIM-IROH-UI-1 (histórica; introdujo el nombre y la identidad IROH Simulator): [`release-sim-iroh-ui-1.md`](docs/release-sim-iroh-ui-1.md)
 - Release SIM-UX-V1 (histórica; incluía FIRVI): [`release-sim-ux-v1.md`](https://github.com/nulljinx/BITIRO-Simulador/blob/release/sim-ux-v1/docs/release-sim-ux-v1.md) (en `release/sim-ux-v1`)
 - Release HEAD-CANVAS (histórica; su cabeza virtual forma parte de SIM-NOFIRVI-1): [`release-sim-head-canvas.md`](https://github.com/nulljinx/BITIRO-Simulador/blob/563aa923fb9622214eaec9775f6e27f4a514a617/docs/release-sim-head-canvas.md) y SIM-NNJ-101d19f: [`release-sim-nnj-101d19f.md`](https://github.com/nulljinx/BITIRO-Simulador/blob/563aa923fb9622214eaec9775f6e27f4a514a617/docs/release-sim-nnj-101d19f.md) (en `feature/head-canvas`)

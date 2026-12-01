@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// node scripts/run-suites.mjs            — las 22 suites Node oficiales (lista explícita, sin dependencias).
-// node scripts/run-suites.mjs --browser  — las 6 pruebas de navegador; exige CHROME_BIN y trata un SKIP como fallo.
+// node scripts/run-suites.mjs            — las 25 suites Node oficiales (lista explícita, sin dependencias).
+// node scripts/run-suites.mjs --browser  — las 7 pruebas de navegador; exige CHROME_BIN y trata un SKIP como fallo.
 // Falla ante cualquier código de salida distinto de 0, señal, tiempo agotado, SKIP/OMITIDA, archivo de pruebas sin clasificar
 // o cambio del árbol de trabajo (git status / git diff) causado por la ejecución.
 import { spawnSync } from 'node:child_process';
@@ -23,8 +23,11 @@ const NODE_SUITES = [
   ['tests/iroh-brand.cjs'],
   ['tests/motor-dynamics.cjs'],
   ['tests/pilot5.cjs'],
+  ['tests/protected-hashes.cjs'],
   ['tests/regression.cjs'],
+  ['tests/render-invalidation.cjs'],
   ['tests/runtime-functions.cjs'],
+  ['tests/runtime-messages.cjs'],
   ['tests/runtime-servo.cjs'],
   ['tests/runtime-start.cjs'],
   ['tests/scenario-props.cjs'],
@@ -44,6 +47,7 @@ const BROWSER_SUITES = [
   ['tests/head-compat-ui.mjs'],
   ['tests/head-ui.mjs'],
   ['tests/iroh-brand-ui.mjs'],
+  ['tests/render-ui.mjs'],
 ];
 // Bibliotecas, sondas y herramientas: se importan o se usan a mano, no son suites.
 const AUX = new Set([

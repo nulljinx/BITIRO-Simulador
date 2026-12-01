@@ -172,7 +172,7 @@ test('iroh-brand.css: no usa recursos externos ni @import',()=>{
  for(const m of css.matchAll(/url\(([^)]+)\)/g)){const u=m[1].replace(/['"]/g,'');if(/^data:/.test(u))continue;assert.ok(!/^(?:[a-z]+:)?\/\//.test(u),'recurso externo: '+u);}
 });
 
-/* ───────── 4. Runtime intacto: SIM-IROH-UI-1 no cambia física, sensores ni programación ───────── */
+/* ───────── 4. Integridad: runtime protegido, manifiestos archivados y los 43 archivos públicos ───────── */
 // Hashes de SIM-NOFIRVI-1 (manifiesto de la base 5ffcc15, SHA-256 cd995db8…cbe24). Si cambian es porque alguien tocó el runtime.
 const PROTECTED={
  'simulator.js':'f0a68a59b47e8a3836445aced66754183df420dbd8202b4b390153638a1d28af',
@@ -194,18 +194,100 @@ const PROTECTED={
  'tokens.css':'da6a5a10c0e9d0966f3e7b8a60c54a7b1608549a72983ccadea9b67771303eea',
  'pages/_headers':'1d1b1ecc474264b7b9388134c7dedee9029a533af8a72475749a36c9c03f03b5',
 };
-test('Runtime y estilos base conservan EXACTAMENTE el hash de SIM-NOFIRVI-1 (solo cambian index.html, starters.js, 404.html y archivos nuevos)',()=>{
- for(const [f,h] of Object.entries(PROTECTED))assert.equal(sha(f),h,f+' cambió: SIM-IROH-UI-1 no debe tocar el runtime');
+/* SIM-IROH-ENGINE-UX-1 · Referencia independiente del runtime autorizado. PROTECTED (histórico) no se modifica. Estos hashes están escritos
+   aquí, a la vista de la revisión: no se leen del manifiesto vigente. Solo pueden sustituir a los dos archivos aprobados. */
+const AUTHORIZED=Object.freeze({
+ 'iroh-runtime.js':Object.freeze({sha256:'36c508c392357d12eb8defb700001d15760401e0f5dcc7bb8b49bb018e8e6723',bytes:29647}),
+ 'simulator.js':Object.freeze({sha256:'19a165518c2349227ab4d9c4d16c227d5cf212d3945f4aae37c2b6bf4ac35a4e',bytes:45831}),
 });
-test('Los hashes embebidos coinciden con el manifiesto vigente o con el histórico (doble comprobación, sin depender de uno solo)',()=>{
- const live=path.join(root,'scripts/pages-manifest.json'),hist=path.join(root,'docs/releases/sim-nofirvi-1.pages-manifest.json');
- let m=null,origin='';
- if(fs.existsSync(live)){const j=JSON.parse(fs.readFileSync(live,'utf8'));if(j.candidate==='SIM-NOFIRVI-1'){m=j;origin='scripts/pages-manifest.json';}}
- if(!m&&fs.existsSync(hist)){m=JSON.parse(fs.readFileSync(hist,'utf8'));origin='docs/releases/sim-nofirvi-1.pages-manifest.json';}
- if(!m){console.log('  (sin manifiesto de SIM-NOFIRVI-1 en disco: se usan solo los hashes embebidos)');return;}
- assert.equal(m.candidate,'SIM-NOFIRVI-1',origin);
- const byDest={};for(const [dest,e] of Object.entries(m.files))byDest[e.source]=e.sha256;
- for(const [f,h] of Object.entries(PROTECTED))assert.equal(byDest[f],h,f+' difiere del manifiesto histórico ('+origin+')');
+// SHA-256 del manifiesto archivado de SIM-NOFIRVI-1 (el mismo que citan el comentario de ci.yml y el bloque anterior).
+const HIST_FILE='docs/releases/sim-nofirvi-1.pages-manifest.json';
+const HIST_SHA='cd995db8d9c4ec5fb44941fe10ecab03e9d08a9ae9f0e41db34450c7a27cbe24';
+test('Runtime y estilos base: 16 archivos con el hash de SIM-NOFIRVI-1 y 2 con el autorizado en ENGINE-UX-1',()=>{
+ assert.equal(Object.keys(PROTECTED).length,18);
+ assert.deepEqual(Object.keys(AUTHORIZED).sort(),['iroh-runtime.js','simulator.js']);
+ for(const [f,h] of Object.entries(PROTECTED))assert.equal(sha(f),Object.hasOwn(AUTHORIZED,f)?AUTHORIZED[f].sha256:h,f+' cambió sin autorización');
+});
+test('Los hashes históricos coinciden con el manifiesto archivado de SIM-NOFIRVI-1, que permanece intacto',()=>{
+ assert.ok(fs.existsSync(path.join(root,HIST_FILE)),'falta el manifiesto histórico');
+ assert.equal(sha(HIST_FILE),HIST_SHA,'el manifiesto histórico fue modificado');
+ const m=JSON.parse(rd(HIST_FILE));assert.equal(m.candidate,'SIM-NOFIRVI-1');
+ const byDest={};for(const [,e] of Object.entries(m.files))byDest[e.source]=e.sha256;
+ for(const [f,h] of Object.entries(PROTECTED))assert.equal(byDest[f],h,f+' difiere del manifiesto histórico');
+});
+// Los demás manifiestos archivados (el de SIM-NOFIRVI-1 se comprueba arriba). WELCOME-2 es la base de ENGINE-UX-1.
+const BASE_FILE='docs/releases/sim-iroh-welcome-2.pages-manifest.json';
+const BASE_SHA='c8ed94a54a2b926672dee7afde025258f4e335ec999e242d924086aa9e56dda3';
+const ARCHIVED=Object.freeze([
+ ['SIM-IROH-UI-1','docs/releases/sim-iroh-ui-1.pages-manifest.json','25a4d96e4950feb2695f92b488393326be4e0203bc94bda59540035599326f82'],
+ ['SIM-IROH-WELCOME-1','docs/releases/sim-iroh-welcome-1.pages-manifest.json','81ea7df53abbdfa54cdbb6ea464bb82e0662b6bcc2db07258f996a8c0c2e8ebd'],
+ ['SIM-IROH-WELCOME-2',BASE_FILE,BASE_SHA],
+]);
+function archived(name,file,hash){
+ assert.ok(fs.existsSync(path.join(root,file)),'falta el manifiesto archivado de '+name);
+ assert.equal(sha(file),hash,'el manifiesto archivado de '+name+' fue modificado');
+}
+test('Los manifiestos archivados de SIM-IROH-UI-1, WELCOME-1 y WELCOME-2 existen y permanecen intactos',()=>{
+ for(const a of ARCHIVED)archived(...a);
+});
+// El manifiesto vigente se VALIDA contra las referencias de arriba; nunca aporta un valor esperado.
+test('El manifiesto vigente publica los 18 archivos protegidos con los hashes esperados (16 históricos y 2 autorizados)',()=>{
+ const {files}=JSON.parse(rd('scripts/pages-manifest.json'));
+ for(const [f,h] of Object.entries(PROTECTED)){
+  const dest=f.replace(/^pages\//,''),e=files[dest];
+  assert.ok(e&&e.source===f,'manifiesto vigente: falta '+dest+' con origen '+f);
+  assert.equal(e.sha256,Object.hasOwn(AUTHORIZED,f)?AUTHORIZED[f].sha256:h,'manifiesto vigente: hash no autorizado para '+f);
+ }
+});
+/* Referencia independiente de los 43 archivos públicos: el manifiesto archivado de SIM-IROH-WELCOME-2 (verificado antes por su SHA-256
+   literal) con los dos registros de AUTHORIZED sustituidos. Los otros 41 se heredan íntegros. No sustituye la revisión humana del Pull
+   Request ni protege contra cambiar a la vez esta guarda, el manifiesto archivado, el vigente y las fuentes. */
+function reference(){
+ archived('SIM-IROH-WELCOME-2',BASE_FILE,BASE_SHA);
+ const base=JSON.parse(rd(BASE_FILE)),files={},replaced=[];
+ for(const [dest,e] of Object.entries(base.files)){
+  const override=Object.hasOwn(AUTHORIZED,e.source);
+  if(override)replaced.push(dest);
+  files[dest]=override?{source:e.source,...AUTHORIZED[e.source]}:e;
+ }
+ assert.equal(Object.keys(files).length,43,'la referencia debe tener 43 rutas');
+ assert.deepEqual(replaced.sort(),['iroh-runtime.js','simulator.js'],'la referencia debe sustituir exactamente dos registros');
+ return {base,files};
+}
+test('Identidad del candidato: campos exactos del manifiesto vigente (candidato, commit y árbol aprobados, release base)',()=>{
+ const {base}=reference(),live=JSON.parse(rd('scripts/pages-manifest.json'));
+ const identity={
+  schema:1,
+  candidate:'SIM-IROH-ENGINE-UX-1',
+  approvedCommit:'d258ad64a6746ffacd13be92c3ec1d25e518eff8',
+  approvedTree:'79bf3a37a62e08a14f5da2972dd2c75f1ed9578d',
+  baseRelease:'SIM-IROH-WELCOME-2',
+  baseCommit:'55f900c0b0dc41612826399dbc5031ef39fd90b5',
+  baseApprovedCommit:base.approvedCommit,
+  baseApprovedTree:base.approvedTree,
+  baseManifestSha256:BASE_SHA,
+ };
+ assert.equal(base.candidate,identity.baseRelease);
+ assert.deepEqual(Object.keys(live).sort(),[...Object.keys(identity),'note','files'].sort(),'identidad del candidato: cambió el conjunto de campos del manifiesto vigente');
+ for(const [k,v] of Object.entries(identity))assert.equal(live[k],v,'identidad del candidato: campo no autorizado '+k);
+});
+test('Manifiesto vigente: las mismas 43 rutas, orígenes, SHA-256 y bytes que la referencia independiente',()=>{
+ const {files}=reference(),live=JSON.parse(rd('scripts/pages-manifest.json')).files;
+ assert.deepEqual(Object.keys(live).sort(),Object.keys(files).sort(),'manifiesto vigente: conjunto de rutas públicas distinto de la referencia');
+ for(const [dest,want] of Object.entries(files)){
+  const got=live[dest];
+  assert.deepEqual(Object.keys(got).sort(),['bytes','sha256','source'],'manifiesto vigente: campos no autorizados en el registro de '+dest);
+  assert.equal(got.source,want.source,'manifiesto vigente: origen no autorizado para '+dest);
+  assert.equal(got.sha256,want.sha256,'manifiesto vigente: SHA-256 distinto de la referencia para '+dest);
+  assert.equal(got.bytes,want.bytes,'manifiesto vigente: tamaño distinto de la referencia para '+dest);
+ }
+});
+test('Fuentes: los 43 archivos tienen el SHA-256 y el tamaño de la referencia independiente',()=>{
+ for(const {source,sha256,bytes} of Object.values(reference().files)){
+  assert.ok(fs.existsSync(path.join(root,source)),'falta el archivo fuente '+source);
+  assert.equal(sha(source),sha256,source+' difiere de la referencia independiente (SHA-256)');
+  assert.equal(fs.statSync(path.join(root,source)).size,bytes,source+' difiere de la referencia independiente (tamaño)');
+ }
 });
 test('starters.js: API anterior intacta + API de compatibilidad nueva; resolve no reescribe código guardado',()=>{
  const S=require('../starters.js');

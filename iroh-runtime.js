@@ -119,8 +119,59 @@ void loop() {
 
 
 const TY=['int','float','long','bool','byte'],CONS={true:1,false:0,HIGH:1,LOW:0};
+/* ---------- Mensajes sobre sintaxis que el simulador no ofrece ----------
+   Solo cambian el TEXTO de errores que ya ocurrían: todo se consulta dentro de rutas que terminan en `throw`, así que ningún programa
+   pasa de válido a inválido ni al revés. «todavía no está disponible» = función del lenguaje sin implementar; «En el simulador no se usa» =
+   restricción del entorno educativo; el resto de los mensajes siguen siendo de escritura incorrecta.
+   La detección por símbolos o por forma es heurística (maybe): no afirma qué quiso escribir el estudiante. */
+const noImpl=(x,alt)=>'«'+x+'» todavía no está disponible en este simulador. '+alt;
+const maybe=(x,alt)=>noImpl(x,alt)+' Si no querías usarlo, revisa cómo está escrita la línea.';
+const restr=(x,alt)=>'En el simulador no se usa «'+x+'»: '+alt;
+const WORD_MSG=new Map([
+ ['const',noImpl('const','Puedes declarar una variable, por ejemplo «int limite = 500;», pero no es una constante: su valor se puede cambiar.')],
+ ['double',noImpl('double','El tipo decimal disponible es «float», que no garantiza la misma precisión que «double».')],
+ ['unsigned',noImpl('unsigned','Puedes usar «int» o «long», pero admiten negativos y no se comportan necesariamente como un tipo sin signo.')],
+ ['char',noImpl('char','Los tipos disponibles son int, float, long, bool y byte.')],
+ ['String',noImpl('String','Los tipos disponibles son int, float, long, bool y byte.')],
+ ['break',noImpl('break','Cambia la condición del «while» para que el ciclo termine.')],
+ ['continue',noImpl('continue','Encierra el resto del ciclo en un «if».')],
+ ['do',noImpl('do { } while','«do» ejecuta el cuerpo al menos una vez: para lograrlo con «while», escribe el cuerpo una vez antes y otra vez dentro del «while».')],
+ ['switch',noImpl('switch','Usa «if» y «else if».')],
+]);
+const CALL_MSG=new Map([
+ ['delay',restr('delay()','para esperar, usa «pausa(milisegundos);» como una instrucción independiente. «pausa()» no devuelve ningún valor.')],
+ ['millis',noImpl('millis()','No hay una función para leer el tiempo transcurrido; si solo necesitas esperar, usa «pausa(milisegundos);» como una instrucción independiente.')],
+ ['switch',WORD_MSG.get('switch')],
+ ...['digitalWrite','digitalRead','analogWrite','analogRead','pinMode'].map(n=>[n,restr(n+'()','no se accede a los pines; usa las funciones del robot.')]),
+]);
+// Nombres de «#define» del programa en curso → ¿lleva parámetros? (la línea se ignora, como siempre); solo para explicar errores.
+let DEFS=new Map();
+// Un «#define» dentro de un comentario o de un texto no cuenta.
+function defines(src){
+ if(!src.includes('#'))return new Map();
+ const code=src.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|"[^"]*"/g,x=>x.replace(/[^\n]/g,' '));
+ return new Map([...code.matchAll(/^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)(\()?/gm)].map(m=>[m[1],!!m[2]]));
+}
+const defineMsg=(n,called)=>noImpl('#define',DEFS.get(n)?'Escribe «'+n+'» como una función propia, con sus llaves { ... }.'
+ :called?'En lugar de «'+n+'», escribe directamente lo que representa o crea una función propia.'
+ :'Declara una variable, por ejemplo «int '+n+' = ...;» (o «float» si lleva decimales).');
+// Solo formas que parecen un uso real; un símbolo suelto o mal tecleado conserva «Símbolo no válido».
+function symbolMsg(ch,T,rest){
+ const prev=T[T.length-1];
+ if(!prev)return null;
+ const name=prev.t==='i'&&!['if','else','while','return','void'].includes(prev.v)&&!FN[prev.v];
+ if(ch==='['&&name)return maybe('[ ] (arreglos)','Usa una variable para cada valor.');
+ if(ch==='?')return maybe('condición ? a : b','Usa «if» y «else».');
+ if(ch===':'&&T.some(t=>t.v==='switch')&&(prev.v==='default'||T.some(t=>t.v==='case'&&t.ln===prev.ln)))return WORD_MSG.get('switch');
+ if(ch==='.'&&name&&/^\.[A-Za-z_]/.test(rest)){
+  if(prev.v==='Serial')return restr('Serial','no hay comunicación serial. Para ver información puedes usar «escribirPantalla(columna, fila, valor);», que la muestra en la pantalla del robot y no reemplaza a «Serial».');
+  return maybe('objeto.función()','Usa las funciones del robot, sin punto.');
+ }
+ return null;
+}
 function lex(src){
   const T=[];let i=0,ln=1;
+  DEFS=defines(src);
   src=src.replace(/^[ \t]*#.*$/gm,'');
   while(i<src.length){
     const ch=src[i];let m;
@@ -132,7 +183,7 @@ function lex(src){
     if(m=/^[A-Za-z_]\w*/.exec(src.slice(i,i+60))){T.push({t:'i',v:m[0],ln});i+=m[0].length;continue}
     if(ch==='"'){const e=src.indexOf('"',i+1);if(e<0)throw{m:'Faltan unas comillas de cierre «"»',ln};T.push({t:'s',v:src.slice(i+1,e),ln});i=e+1;continue}
     m=/^(\+\+|--|\+=|-=|&&|\|\||==|!=|<=|>=|[-+*\/%<>=!(){};,])/.exec(src.slice(i,i+2));
-    if(!m)throw{m:(ch==='&'||ch==='|')?'Para «y» usa «&&» y para «o» usa «||» (dos símbolos)':'Símbolo no válido «'+ch+'»',ln};
+    if(!m)throw{m:(ch==='&'||ch==='|')?'Para «y» usa «&&» y para «o» usa «||» (dos símbolos)':symbolMsg(ch,T,src.slice(i,i+2))||'Símbolo no válido «'+ch+'»',ln};
     T.push({t:'p',v:m[0],ln});i+=m[0].length;
   }
   return T;
@@ -167,12 +218,19 @@ function parse(T){
         ex(';');return{k:'dec',ds,ln:t.ln};
       }
       const n=T[p+1];
-      if(n&&n.t==='p'&&n.v==='('){const e=expr();ex(';');return{k:'ex',e,ln:t.ln}}
+      if(n&&n.t==='p'&&n.v==='('){
+        const e=expr();
+        // «switch (x) {» falla al pedir «;»: se explica la causa (el programa ya era inválido) sin mover la línea.
+        try{ex(';')}catch(x){if(t.v==='switch'&&is('{'))x.m=WORD_MSG.get('switch');throw x;}
+        return{k:'ex',e,ln:t.ln};
+      }
       if(n&&n.t==='p'&&['=','+=','-=','++','--'].includes(n.v)){
         p+=2;const e=(n.v==='++'||n.v==='--')?{k:'n',v:1}:expr();ex(';');
         return{k:'as',n:t.v,op:n.v[0],e,ln:t.ln};
       }
       if(FN[t.v])throw{m:'Después de «'+t.v+'» van paréntesis: '+t.v+'( ... );',ln:t.ln};
+      if(WORD_MSG.has(t.v))throw{m:WORD_MSG.get(t.v),ln:t.ln};
+      if(n&&['*','/','%'].includes(n.v)&&T[p+2]&&T[p+2].v==='=')throw{m:maybe(n.v+'=','Escribe «'+t.v+' = '+t.v+' '+n.v+' (valor);».'),ln:t.ln};
     }
     throw{m:t.v==='}'?'Sobra una llave «}»':'No entiendo esta instrucción cerca de «'+t.v+'»',ln:t.ln};
   }
@@ -180,7 +238,7 @@ function parse(T){
   function expr(l=0){
     if(l>=BIN.length)return un();
     let a=expr(l+1);
-    while(T[p]&&T[p].t==='p'&&BIN[l].includes(T[p].v)){const o=T[p++].v;a={k:'b',o,a,b:expr(l+1)}}
+    while(T[p]&&T[p].t==='p'&&BIN[l].includes(T[p].v)){const o=T[p++];a={k:'b',o:o.v,a,b:expr(l+1),ln:o.ln}}
     return a;
   }
   function un(){
@@ -235,7 +293,7 @@ function parse(T){
         ex('(');   // «void nombre» sin paréntesis: error genérico de «Falta «(»»
       }
       else if(TY.includes(t.v))globals.push(stmt());
-      else throw{m:'Fuera de las funciones solo puedes declarar variables',ln:t.ln};
+      else throw{m:WORD_MSG.get(t.v)||'Fuera de las funciones solo puedes declarar variables',ln:t.ln};
     }
     if(!fn.loop)throw{m:'Falta la función void loop() { ... }',ln:1};
   }
@@ -269,9 +327,11 @@ function vcall(e,asValue){
     if(asValue&&u.ret==='void')throw{m:'«'+e.n+'()» es una función void: no devuelve ningún valor y no puede usarse dentro de una expresión.',ln:e.ln};
     return;
   }
+  if(CALL_MSG.has(e.n))throw{m:CALL_MSG.get(e.n),ln:e.ln};
+  if(DEFS.has(e.n))throw{m:defineMsg(e.n,true),ln:e.ln};
   const s=near(e.n);throw{m:'No conozco la función «'+e.n+'()»'+(s?'. ¿Quisiste escribir «'+s+'()»?':''),ln:e.ln}
 }
-function chkV(n,ln,sc){if(!sc.some(x=>x.has(n))&&!(n in CONS))throw{m:'La variable «'+n+'» no está declarada (falta escribir «int '+n+' = ...;» antes de usarla)',ln}}
+function chkV(n,ln,sc){if(!sc.some(x=>x.has(n))&&!(n in CONS))throw{m:DEFS.has(n)?defineMsg(n):'La variable «'+n+'» no está declarada (falta escribir «int '+n+' = ...;» antes de usarla)',ln}}
 // asValue=false solo para la llamada que forma una sentencia completa (ahí una función void es válida).
 function chkE(e,sc,asValue=true){
   if(e.k==='v')chkV(e.n,e.ln,sc);
@@ -319,7 +379,8 @@ const FN={
  girarIzquierda:[[1],a=>mov(-a[0],a[0])],
  detenerse:[[0],()=>mov(0,0)],
  pausa:[[1],NOP],
- finPrograma:[[0],()=>{mov(0,0);halt=1}],
+ // finPrograma() no es una orden de movimiento: pone las órdenes en 0 sin pasar por mov() (que avisa si falta inicializarMovimiento()).
+ finPrograma:[[0],()=>{R.L=R.R=0;halt=1}],
  botonInicio:[[0],NOP],
  leerSensorLineaIzquierdo:[[0],()=>sens(0)],
  leerSensorLineaCentral:[[0],()=>sens(1)],
@@ -364,14 +425,14 @@ function expressionType(e){
 function* callUser(u,args,ln){
  if(callDepth>=MAX_CALL_DEPTH)throw{m:'Demasiadas llamadas anidadas; revisa si una función se está llamando a sí misma sin terminar.',ln};
  const saved=scopes,frame=Object.create(null),types=Object.create(null);
- u.params.forEach((q,i)=>{types[q.n]=q.type;frame[q.n]=coerce(args[i],q.type,q.ln);});
+ u.params.forEach((q,i)=>{types[q.n]=q.type;frame[q.n]=coerce(args[i],q.type,ln);});
  variableTypes.set(frame,types);
  callDepth++;scopes=[saved[0],frame];
  try{
   const r=yield* run(u.body);
   if(halt||u.ret==='void')return 0;                       // finPrograma(): el valor ya no importa; nada posterior se ejecuta
   if(!r)throw{m:'La función «'+u.name+'()» terminó sin devolver un valor.',ln};
-  return coerce(r.v,u.ret,ln);
+  return coerce(r.v,u.ret,r.ln);
  }finally{scopes=saved;callDepth--;}                       // siempre: return, finPrograma() o error
 }
 function* ev(e){
@@ -388,7 +449,8 @@ function* ev(e){
       if(e.n==='pausa'){const ms=args[0];if(!Number.isFinite(ms)||ms<0)throw{m:'pausa() necesita milisegundos finitos y no negativos',ln:e.ln};yield ms;return 0}
       // botonInicio(): barrera cooperativa de NIVEL (como la librería real: espera hasta leerBoton()==1). No consume ni libera el Pulsador.
       if(e.n==='botonInicio'){if(window.noteInteraction&&!btn)window.noteInteraction('gate-wait',0);while(!btn){waitingButton=1;yield 0;}waitingButton=0;if(window.noteInteraction)window.noteInteraction('gate-pass',0);return 0}
-      return FN[e.n][1](args)||0;
+      // Las funciones del robot lanzan sin línea (ln:0): se les asigna la de la llamada.
+      try{return FN[e.n][1](args)||0;}catch(x){if(x&&x.m&&!x.ln)x.ln=e.ln;throw x;}
     }
     case'b':{
       const a=yield* ev(e.a);
@@ -396,8 +458,8 @@ function* ev(e){
       if(e.o==='||')return +Boolean(a||(yield* ev(e.b)));
       const b=yield* ev(e.b);
       switch(e.o){
-        case'+':return a+b;case'-':return a-b;case'*':return a*b;case'%':if(!b)throw{m:'No se puede calcular el resto con divisor cero',ln:0};return a%b;
-        case'/':if(!b)throw{m:'No se puede dividir por cero',ln:0};return expressionType(e)==='float'?a/b:Math.trunc(a/b);
+        case'+':return a+b;case'-':return a-b;case'*':return a*b;case'%':if(!b)throw{m:'No se puede calcular el resto con divisor cero',ln:e.ln};return a%b;
+        case'/':if(!b)throw{m:'No se puede dividir por cero',ln:e.ln};return expressionType(e)==='float'?a/b:Math.trunc(a/b);
         case'==':return +(a==b);case'!=':return +(a!=b);
         case'<':return +(a<b);case'>':return +(a>b);case'<=':return +(a<=b);default:return +(a>=b);
       }
@@ -413,7 +475,7 @@ function* run(list){
       case'dec':for(const d of s.ds)yield* declare(scopes[scopes.length-1],d);break;
       case'as':{const sc=find(s.n,s.ln),v=yield* ev(s.e);sc[s.n]=coerce(s.op==='='?v:s.op==='+'?sc[s.n]+v:sc[s.n]-v,variableTypes.get(sc)?.[s.n],s.ln);break}
       case'ex':yield* ev(s.e);break;
-      case'ret':{const v=s.e?yield* ev(s.e):undefined;if(halt)return;return{v}}
+      case'ret':{const v=s.e?yield* ev(s.e):undefined;if(halt)return;return{v,ln:s.ln}}
       case'if':{const r=(yield* ev(s.c))?yield* run(s.b):s.e?yield* run(s.e):undefined;if(r)return r;break}
       case'while':while(!halt&&(yield* ev(s.c))){const r=yield* run(s.b);if(r)return r;if(!halt)yield 8}break;
       case'blk':{const r=yield* run(s.b);if(r)return r;break}
